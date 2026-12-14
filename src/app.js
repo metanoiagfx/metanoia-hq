@@ -381,6 +381,7 @@ async function radar(v){
  if(run!==epoch)return
  feed={day:today(),...result}
  }
+ if(feed.updated)box.append(node('p','Last successful sync · '+new Date(feed.updated).toLocaleString('en-GB',{timeZone:'Europe/Amsterdam'})+' Amsterdam','muted'))
  if(feed.partial)box.append(node('p','Some feeds are unavailable.'))
  for(const video of feed.videos){
  const it=line(video.source,video.date)

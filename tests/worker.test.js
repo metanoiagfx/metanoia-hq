@@ -20,3 +20,17 @@ test('source feed requires a valid HQ session',async()=>{
  const r=await worker.fetch(new Request('https://localhost/sources'))
  assert.equal(r.status,401)
 })
+test('private feed uses approved database rows and rejects empty results',async t=>{
+ const req=new Request('https://localhost/sources',{headers:{authorization:'Bearer fixture'}})
+ const rows=[]
+ t.mock.method(globalThis,'fetch',async(url,params)=>{
+  assert.equal(params.headers.authorization,'Bearer fixture')
+  assert.match(params.headers.apikey,/^sb_publishable_/)
+  return Response.json(rows)
+ })
+ assert.equal((await worker.fetch(req)).status,401)
+ rows.push({source:'Example',fetched_at:'2026-01-03',feed:'<entry><title>Studio</title><published>2026-01-02T00:00</published><yt:videoId>0123456789A</yt:videoId></entry>'})
+ const response=await worker.fetch(req)
+ assert.equal(response.status,200)
+ assert.equal((await response.json()).videos.length,1)
+})
