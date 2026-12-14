@@ -375,9 +375,10 @@ async function radar(v){
  try{
  const run=epoch
  if(feed?.day!==today()){
- const response=await fetch('/sources',{headers:{Authorization:'Bearer '+token}})
- if(!response.ok)throw Error()
- const result=await response.json()
+ const sources=await db('hq_trend_feeds?select=source,feed,fetched_at')
+ const dates=sources.map(row=>row.fetched_at).filter(Boolean).sort()
+ const videos=sources.flatMap(row=>entries(row.feed||'',row.source)).sort((a,b)=>b.date.localeCompare(a.date))
+ const result={videos,partial:dates.length!==2,updated:dates[0]||null}
  if(run!==epoch)return
  feed={day:today(),...result}
  }

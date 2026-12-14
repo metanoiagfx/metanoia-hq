@@ -10,6 +10,7 @@ with sync_playwright() as pw:
   errors=[]
   p.on('pageerror',lambda e: errors.append(str(e)))
   data={'studio_admins':[{'user_id':'one'}],'hq_members':[],'studio_requests':[dict(id='abc',details={'name':'Sample'},created_at='2026-01-01',status='received')],'hq_records':[],'hq_tasks':[]}
+  data['hq_trend_feeds']=[dict(source='Sample channel',fetched_at='2026-12-14',feed='<entry><title>Design</title><published>2026-01-02T00:00</published><yt:videoId>0123456789A</yt:videoId></entry>')]
   def route(r):
    req=r.request
    k=urlparse(req.url).path.split('/')[-1]
@@ -40,6 +41,10 @@ with sync_playwright() as pw:
   nav('Calendar');click('Edit');fill('Title','Edited');click('Save')
   p.get_by_text('Edited',exact=True).wait_for()
   p.on('dialog',lambda d:d.accept());click('Delete');p.get_by_text('Edited',exact=True).wait_for(state='detached')
+  nav('Trend Radar')
+  click('Save idea')
+  assert p.locator('[name=Title]').input_value()=='Design'
+  click('Cancel')
   nav('Website Control Center');click('Draft quote');fill('Amount','100');fill('VAT','21')
   p.locator('[name=Status]').select_option('Approved');click('Save');click('Publish quote')
   p.get_by_text('quoted',exact=False).wait_for()
