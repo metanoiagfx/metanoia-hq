@@ -9,7 +9,7 @@ with sync_playwright() as pw:
   p.set_default_timeout(2200)
   errors=[]
   p.on('pageerror',lambda e: errors.append(str(e)))
-  data={'hq_members':[],'studio_requests':[dict(id='abc',details={'name':'Sample'},created_at='2026-01-01',status='received')],'hq_records':[],'hq_tasks':[]}
+  data={'studio_admins':[{'user_id':'one'}],'hq_members':[],'studio_requests':[dict(id='abc',details={'name':'Sample'},created_at='2026-01-01',status='received')],'hq_records':[],'hq_tasks':[]}
   def route(r):
    req=r.request
    k=urlparse(req.url).path.split('/')[-1]
@@ -65,6 +65,10 @@ with sync_playwright() as pw:
    nav(t)
    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),t
   click('Sign out');p.locator('#login').wait_for()
+  assert not errors,errors
+  data['studio_admins']=[]
+  login();p.locator('#hq').wait_for();assert not p.get_by_text('New requests').count()
+  nav('Website Control Center');p.get_by_text('Sign in with the studio admin account',exact=False).wait_for()
   assert not errors,errors
   print(width,'OK')
   p.close()

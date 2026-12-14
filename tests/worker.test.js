@@ -16,3 +16,7 @@ test('video attribution and malformed entries',()=>{
  const videos=entries('<entry><title>Design</title><published>2026-01-02T00:00</published><yt:videoId>0123456789A</yt:videoId></entry><entry></entry>','Source')
  assert.deepEqual(videos,[{title:'Design',date:'2026-01-02',url:'https://www.youtube.com/watch?v=0123456789A',source:'Source'}])
 })
+test('source feed requires a valid HQ session',async()=>{
+ const r=await worker.fetch(new Request('https://localhost/sources'))
+ assert.equal(r.status,401)
+})

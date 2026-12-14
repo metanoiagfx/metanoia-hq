@@ -1,6 +1,6 @@
 begin;
 do $$ begin
-perform set_config('request.jwt.claim.sub',(select user_id::text from public.hq_members where active),true);
+perform set_config('request.jwt.claim.sub',(select account::text from studio_private.hq_identities where account=workspace),true);
 set local role authenticated;
 insert into public.hq_records(kind,title) values('Project','HQ rollback test');
 insert into public.hq_tasks(department,title) values ('Creative','HQ rollback test');

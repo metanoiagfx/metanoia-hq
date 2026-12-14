@@ -18,9 +18,19 @@ async function videos(){
  }))
  return JSON.stringify({partial:results.some(x=>!x.length),videos:results.flat().sort((a,b)=>b.date.localeCompare(a.date))})
 }
+async function member(request){
+ const authorization=request.headers.get('Authorization')
+ if(!authorization?.startsWith('Bearer '))return false
+ try{
+ const r=await fetch('https://dixbzyfakdbxzstdbroy.supabase.co/rest/v1/hq_members?select=active&active=eq.true&limit=1',{
+ headers:{authorization,apikey:app.match(/key='(sb_publishable_[^']+)'/)[1]},redirect:'error',signal:AbortSignal.timeout(6000)})
+ return r.ok&&(await r.json())[0]?.active===true
+ }catch{return false}
+}
 export default {async fetch(request){
  const path=new URL(request.url).pathname
  if(request.method!=='GET')return new Response(null,{status:405})
+ if(path==='/sources'&&!await member(request))return new Response(null,{status:401,headers:{'Cache-Control':'no-store'}})
  const pair=path==='/'?[html,'text/html']:path==='/app.js'?[app,'text/javascript']:path==='/sources'?[await videos(),'application/json']:null
  if(!pair)return new Response(null,{status:404})
  return new Response(pair[0],{headers:{

@@ -41,9 +41,9 @@ const definitions={
 }
 const special=[[],[],['Lesson','Procedure'],['Concept'],['Market','Opportunity'],['Journal','Decision'],[]]
 const web={studio_requests:'Requests',studio_guest_briefs:'Guest briefs',studio_catalog:'Products',studio_content:'Pages',studio_reviews:'Reviews',studio_availability:'Availability',studio_customers:'Customers'}
-let token='',uid='',page='Overview',rows=[],site={},epoch=0,expiry,feed,activeFilter='',search='',loaded=0
+let manager=false,token='',uid='',page='Overview',rows=[],site={},epoch=0,expiry,feed,activeFilter='',search='',loaded=0
 function lock(){
- epoch++;clearTimeout(expiry);token=uid='';rows=[];site={};feed=null;page='Overview';activeFilter=search=''
+ epoch++;manager=false;clearTimeout(expiry);token=uid='';rows=[];site={};feed=null;page='Overview';activeFilter=search=''
  $('modal').close();$('side').hidden=$('hq').hidden=true;$('login').hidden=false
  for(const name of ['view','form','nav','paper','heading'])$(name).replaceChildren()
  $('form').onsubmit=null;$('login').reset();$('error').hidden=true
@@ -52,6 +52,11 @@ async function api(path,method='GET',body){
  const run=epoch
  const res=await fetch(originDB+path,{method,headers:{apikey:key,...token?{Authorization:'Bearer '+token}:{},'Content-Type':'application/json',Prefer:'return=representation'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(18000)})
  if(run!==epoch)throw Error('Session closed.')
+ if(path.startsWith('/auth/v1/token')&&!res.ok){
+ const err=await res.json().catch(()=>({}))
+ if(err.error_code==='email_not_confirmed')throw Error('Confirm your email first. You can resend the confirmation below.')
+ throw Error(res.status===429?'Too many attempts. Try later.':'Check your email and password.')
+ }
  if(res.status===401){lock();throw Error('Sign in again.')}
  if(!res.ok)throw Error(res.status===409?'Duplicate reference or linked record.':res.status===403?'Access denied.':'Request failed ('+res.status+'). Check your details and refresh.')
  const raw=await res.text();const data=raw?JSON.parse(raw):null
@@ -70,8 +75,11 @@ async function refresh(){
  const turn=++loaded
  const access=await db('hq_members?select=user_id&active=eq.true')
  if(!uid||!access.some(m=>m.user_id===uid)){lock();throw Error('Private workspace. Access denied.')}
- const [tasks,records,...sources]=await Promise.all([list('hq_tasks'),list('hq_records'),...Object.keys(web).map(list)])
+ const admins=await db('studio_admins?select=user_id')
+ const allowed=admins.some(a=>a.user_id===uid)
+ const [tasks,records,...sources]=await Promise.all([list('hq_tasks'),list('hq_records'),...Object.keys(web).map(k=>allowed?list(k):[])])
  if(turn!==loaded||!token)return
+ manager=allowed
  site=Object.fromEntries(Object.keys(web).map((k,i)=>[k,sources[i]]))
  rows=tasks.map(t=>({...t,kind:'Task',fields:{Department:t.department}})).concat(records).sort((a,b)=>(a.due||'z').localeCompare(b.due||'z')||b.created_at.localeCompare(a.created_at))
  $('login').hidden=true;$('side').hidden=$('hq').hidden=false;$('error').hidden=true
@@ -85,6 +93,17 @@ $('login').onsubmit=async e=>{
  expiry=setTimeout(()=>{lock();warn('Session expired. Sign in again.')},Math.max(1,auth.expires_in-15)*1000)
  await refresh()
  }catch(err){lock();warn(err)}finally{b.disabled=false}
+}
+$('resend').onclick=async e=>{
+ const input=$('login').elements.email
+ if(!input.reportValidity())return
+ if(!confirm('Request a confirmation email for '+input.value+'?'))return
+ const b=e.currentTarget;b.disabled=true
+ try{
+ await api('/auth/v1/resend','POST',{type:'signup',email:input.value.trim()})
+ warn('If your account needs verification, check your inbox and spam folder. Return here after confirming.')
+ }catch{warn('Confirmation could not be requested. Please try later.')}
+ finally{setTimeout(()=>{b.disabled=false},60000)}
 }
 $('logout').onclick=()=>{api('/auth/v1/logout?scope=local','POST').catch(()=>{});lock()}
 $('sync').onclick=()=>refresh().catch(warn)
@@ -342,7 +361,7 @@ function dashboard(v){
  hero.append(node('div','OMO / DAILY BRIEF','eyebrow'),node('h3',incoming.length?'Review your incoming briefs.':urgent.length?'A few things need your eye.':'Your desk is clear.'),btn(incoming.length?'Open inbox ↗':'Plan the week ↗',()=>incoming.length?go(systems[6],incoming[0][0]):go('Calendar')))
  const grid=node('div','','grid')
  for(const [title,count,p,k] of [['New requests',incoming.length,systems[6],incoming[0]?.[0]],['Needs attention',urgent.length,systems[0]],['Paid sales · ex VAT',money(sum('Invoice')),departments[4],'Invoice'],['Sales less costs · ex VAT',money(sum('Invoice')-sum('Expense')),departments[4]]]){
- const b=btn(title,()=>go(p,k),'card');b.append(node('span',String(count),'metric'));grid.append(b)
+ const b=btn(title,()=>go(p,k),'card');b.append(node('span',String(count),'metric'));if(manager||title!=='New requests')grid.append(b)
  }
  v.append(hero,grid)
  const focus=card();focus.append(node('h3','Today & overdue'))
@@ -356,7 +375,9 @@ async function radar(v){
  try{
  const run=epoch
  if(feed?.day!==today()){
- const result=await (await fetch('/sources')).json()
+ const response=await fetch('/sources',{headers:{Authorization:'Bearer '+token}})
+ if(!response.ok)throw Error()
+ const result=await response.json()
  if(run!==epoch)return
  feed={day:today(),...result}
  }
@@ -379,7 +400,7 @@ function draw(){
  const b=btn(item,()=>go(item),'');b.setAttribute('aria-current',String(item===page));nav.append(b)
  }
  }
- if(page===systems[6])return website(v)
+ if(page===systems[6])return manager?website(v):v.append(node('p','Sign in with the studio admin account to manage the customer website.','notice'))
  const dept=departments.indexOf(page),sys=systems.indexOf(page)
  const actions=bar()
  const types=dept>=0?Object.keys(definitions).filter(k=>definitions[k][0]===dept||k==='Task'):page==='Trend Radar'?['Trend']:sys>1?special[sys]:['Task','Project','Client','Quote']

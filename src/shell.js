@@ -18,7 +18,7 @@ a{color:inherit}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.mu
 <body><form class="card" id="login"><div class="eyebrow">METANOIA. / Private studio</div><h2>Headquarters</h2>
 <label>Email<input required type="email" name="email" autocomplete="username"></label>
 <label>Password<input required type="password" name="password" autocomplete="current-password"></label>
-<button class="primary">Sign in ↗</button><p class="muted">Owner access only · Signed out on reload</p></form>
+<button class="primary">Sign in ↗</button> <button type="button" class="secondary" id="resend">Resend confirmation</button><p class="muted">Owner access only · Signed out on reload</p></form>
 <aside id="side" hidden><button class="menu secondary" id="closeNav">Close</button><h1>METANOIA.</h1><small>HEADQUARTERS</small><nav id="nav"></nav></aside>
 <main hidden id="hq"><header><button class="menu secondary" id="menu">☰ Menu</button><span class="eyebrow" id="date"></span><div class="actions"><button class="secondary" id="sync">Refresh</button><button class="secondary" id="logout">Sign out</button></div></header>
 <h2 id="heading"></h2><div id="view"></div></main>

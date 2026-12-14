@@ -17,4 +17,4 @@ Log in met het bestaande bevestigde beheerdersaccount. Herladen of het verlopen 
 
 Gebruik Node 24 en voer `npm test` uit. Start `node tests/server.js` en voer in een tweede terminal `python tests/ui.py` uit met Playwright, Chromium en ffmpeg. CHROME kan een eigen browserpad aanwijzen. De UI-test gebruikt gesimuleerde API-antwoorden. tests/access.sql controleert rechten in een transactie die wordt teruggedraaid. schema.sql bevat de reeds toegepaste uitbreiding en is geen opstartscript.
 
-De workers.dev-route gebruikt Cloudflare Access voor al het verkeer. Houd de toegangsregel beperkt tot de twee goedgekeurde adressen. Preview-URL’s staan uit. Supabase controleert afzonderlijk het zakelijke beheerdersaccount.
+Cloudflare Workers serveert de login. Supabase controleert of het bevestigde e-mailadres en de account-ID bij elkaar horen. Beide accounts delen één werkruimte. Alleen de bestaande websitebeheerder heeft websitetoegang. Gebruik Resend confirmation bij een onbevestigd adres en keer na bevestiging terug naar de HQ-link. shared-access.sql is al toegepast.
