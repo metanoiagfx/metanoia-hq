@@ -50,7 +50,15 @@ with sync_playwright() as pw:
   p.get_by_text('quoted',exact=False).wait_for()
   assert data['studio_requests'][0]['quote_cents']==12100
   if width==1440:
-   nav('Operations');click('+ Stock');fill('Title','Paper');fill('Minimum','3');fill('Quantity','10');click('Save')
+   nav('Operations');click('+ Shipment')
+   assert p.locator('[name=Packaging] option').count()==8
+   p.locator('[name=Packaging]').select_option('The METANOIA Delivery Box')
+   assert p.locator('[name=Size]').is_enabled()
+   p.locator('[name=Size]').select_option('M')
+   p.locator('[name=Packaging]').select_option('The Digital Delivery')
+   assert p.locator('[name=Size]').is_disabled()
+   click('Cancel')
+   click('+ Stock');fill('Title','Paper');fill('Minimum','3');fill('Quantity','10');click('Save')
    p.get_by_text('Available 10 of 10',exact=False).wait_for()
    nav('Creative');click('+ Project');fill('Title','Cards')
    p.locator('[name=Material]').select_option(index=1);fill('Units','8');click('Save')

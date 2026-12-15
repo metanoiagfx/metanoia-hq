@@ -32,7 +32,8 @@ const definitions={
  Expense:[4,'Planned|Paid','Supplier,Amount,VAT'],
  Stock:[5,'In use|Archived','Quantity,Minimum,Supplier,Cost'],
  Supplier:[5,'Prospect|Active|Inactive','Email,Phone,URL'],
- Shipment:[5,'Packing|Shipped|Delivered','Client,Request,Tracking'],
+ 'Review follow-up':[3,'To do|Sent|Done','Request,Client,Email'],
+ Shipment:[5,'Packing|Shipped|Delivered','Client,Request,Tracking,Packaging,Size'],
  Lesson:[6,'To study|Learning|Completed','Source,URL'],
  Procedure:[6,'Draft|Active|Review','Owner,URL'],
  Audit:[7,'Open|Resolved','System,Risk'],
@@ -143,13 +144,29 @@ async function write(path,data,editing=false){
 }
 const table=k=>k==='Task'?'hq_tasks':'hq_records'
 const target=r=>table(r.kind)+'?id=eq.'+r.id+(r.version?'&version=eq.'+r.version:'')
+const packaging={
+ 'The METANOIA Envelope':'Voor platte, kleine bestellingen zoals kaarten, stickers en uitnodigingen.',
+ 'The METANOIA Mini':'Pillow box voor kleine driedimensionale producten en cadeautjes.',
+ 'The METANOIA Bag':'Draagtas voor afhalen of persoonlijke bezorging.',
+ 'The METANOIA Delivery Box':'Kraft verzenddoos in S, M of L voor reguliere fysieke orders, feestartikelen en bulk.',
+ 'The Visionary Box':'Premium presentatie voor branding, PR en luxe celebrations. Gebruik een beschermende buitenverzenddoos.',
+ 'The Little Studio':'Het huisje met luifel voor bijzondere giftsets en collecties. Voeg transportbescherming toe voor verzending.',
+ 'The Digital Delivery':'Digitale levering via e-mail of portaal. Optioneel met Omo-unboxing.'
+}
 function editor(kind,r={}){
  const [dept,states,keys]=definitions[kind],fields=r.fields||{}
  dialog((r.id?'Edit ':'New ')+kind,()=>{
  field('Title',r.title,null,'text',true)
- field('Status',r.status||states.split('|')[0],states.split('|'))
+ field('Status',r.status||states.split('|')[0],kind==='Quote'&&fields.Request?['Draft','Approved']:states.split('|'))
  field('Due date',r.due,null,'date')
  for(const k of keys.split(',')){
+ if(k==='Packaging'){
+ const pick=field(k,fields[k]||'',['',...Object.keys(packaging)])
+ const note=node('p',packaging[pick.value]||'','muted');$('form').append(note)
+ pick.onchange=()=>{note.textContent=packaging[pick.value]||'';const size=$('form').elements.Size;if(size){size.disabled=pick.value!=='The METANOIA Delivery Box';size.required=!size.disabled;if(size.disabled)size.value=''}}
+ continue
+ }
+ if(k==='Size'){const size=field(k,fields.Size||'',['','S','M','L']);size.disabled=fields.Packaging!=='The METANOIA Delivery Box';size.required=!size.disabled;continue}
  if(k==='Material'){
  const i=field('Material','',[''])
  for(const m of rows.filter(x=>x.kind==='Stock'&&(x.status!=='Archived'||x.id===fields.Material)))i.append(new Option(m.title+' · '+available(m)+' free',m.id))
@@ -159,6 +176,7 @@ function editor(kind,r={}){
  const t=['Units','Amount','VAT','Cost','Minimum','Quantity','Clicks','Views'].includes(k)?'number':k==='Email'?'email':k==='URL'?'url':k==='Published'?'date':'text'
  const v=fields[k]??(k==='Department'?(departments.includes(page)?page:departments[0]):k==='Reference'?kind[0]+'-'+today().replaceAll('-','')+'-'+crypto.randomUUID().slice(0,6):'')
  const i=field(k,v,k==='Department'?departments:null,t,['Reference','Quantity','Minimum','Amount','VAT'].includes(k))
+ if(k==='Request'&&r.id&&fields.Request)i.readOnly=true
  if(k==='Amount')i.placeholder='EUR excluding VAT'
  if(k==='VAT'){i.max='100';i.placeholder='Rate in %'}
  if(k==='Client'||k==='Supplier'){
@@ -167,6 +185,7 @@ function editor(kind,r={}){
  i.setAttribute('list',dl.id);$('form').append(dl)
  }
  }
+ if(kind==='Quote')$('form').append(node('p','The customer can read the quote notes.','muted'))
  field('Notes',r.notes,null,'textarea').maxLength=kind==='Task'?2000:16000
  },async d=>{
  const values={title:d.Title.trim(),status:d.Status,due:d['Due date']||null,notes:d.Notes}
@@ -201,11 +220,16 @@ function row(r){
  const f=r.fields,info=[r.kind,r.status,r.due,f.Client,f.Reference,f.Amount&&money(total(r)),r.kind==='Stock'?'Available '+available(r)+' of '+f.Quantity:''].filter(Boolean).join(' · ')
  const item=line(r.title,info)
  if(f.URL)item.firstChild.append(link('Open source ↗',f.URL))
- item.append(btn('Edit',()=>editor(r.kind,r)))
+ if(!(r.kind==='Quote'&&f.Request&&!['Draft','Approved'].includes(r.status)))item.append(btn('Edit',()=>editor(r.kind,r)))
  if(['Invoice','Quote'].includes(r.kind))item.append(btn('Print',()=>printDoc(r)))
- if(r.kind==='Quote'&&r.status==='Accepted')item.append(btn('Invoice',()=>editor('Invoice',{title:r.title,fields:{...f,Reference:undefined},notes:r.notes})))
+ if(r.kind==='Quote'&&r.status==='Accepted'&&!rows.some(x=>x.kind==='Invoice'&&f.Request&&x.fields.Request===f.Request))item.append(btn('Invoice',()=>editor('Invoice',{title:r.title,fields:{...f,Reference:undefined},notes:r.notes})))
+ if(r.kind==='Review follow-up'&&typeof f.Email==='string'&&/^[\w.+-]+@[\w.-]+$/.test(f.Email)){
+ const note='Dank je wel voor je bestelling bij METANOIA! We horen graag hoe je de samenwerking hebt ervaren.'
+ item.append(Object.assign(node('a','Draft review invite'),{href:'mailto:'+f.Email+'?subject=Jouw%20METANOIA-ervaring&body='+encodeURIComponent(note)}))
+ }
  if(r.kind==='Trend')item.append(btn('Plan remix',()=>editor('Campaign',{title:r.title,notes:f.Remix,fields:{URL:f.URL,Presenter:'Omo'}})))
- item.append(btn('Delete',async()=>{
+ if(r.kind==='Project'&&f.Request)item.append(btn('Prepare delivery',()=>editor('Shipment',{title:r.title,fields:{Client:f.Client,Request:f.Request}})))
+ if(!(r.kind==='Quote'&&f.Request))item.append(btn('Delete',async()=>{
  if(r.kind==='Stock'&&rows.some(x=>x.fields.Material===r.id))throw Error('This item is linked to a project. Archive it instead.')
  if(!confirm('Permanently delete '+r.title+'?'))return
  if(!(await db(target(r),'DELETE')).length)throw Error('Refresh first.')
@@ -241,15 +265,22 @@ function brief(k,r){
  const detail=node('details');detail.append(node('summary','Brief'),node('pre',JSON.stringify(d,null,2)))
  it.firstChild.append(detail)
  const quote=rows.find(x=>x.kind==='Quote'&&x.fields.Request===r.id)
- it.append(btn(quote?'View quote':'Draft quote',()=>editor('Quote',quote||{title:String(d.service||'Custom design').slice(0,160),fields:{Client:name,Email:d.email,Request:r.id,Amount:r.quote_cents==null?'':r.quote_cents/100}})))
- if(!guest&&quote?.status==='Approved'&&r.status==='received'){
- it.append(btn('Publish quote',async()=>{
- if(!confirm('Show '+money(total(quote))+' in the client portal?'))return
- await write(path,{quote_cents:total(quote),status:'quoted'},true);await refresh()
+ if(quote)it.firstChild.append(node('p',quote.fields.Reference+' · '+quote.status+(quote.fields.Amount?' · '+money(total(quote)):''),'muted'))
+ if(!quote||['Draft','Approved'].includes(quote.status))it.append(btn(quote?'View quote':'Draft quote',()=>editor('Quote',quote||{title:String(d.service||'Custom design').slice(0,160),fields:{Client:name,Email:d.email,Request:r.id,Amount:r.quote_cents==null?'':r.quote_cents/100}})))
+ if(quote?.status==='Approved'&&r.status==='received'){
+ it.append(btn(guest?'Mark quote shared':'Publish quote',async()=>{
+ if(!confirm(guest?'Confirm this approved quote has been shared with the guest?':'Show '+money(total(quote))+' in the client portal?'))return
+ await write(path,{...guest?{}:{quote_cents:total(quote)},status:'quoted'},true);await refresh()
  }))
  }
+ if(!guest&&r.status==='quoted'){
+ const url=location.origin+'/offer#'+r.id
+ it.append(btn('Copy customer link',async()=>{await navigator.clipboard.writeText(url);warn('Customer link copied. Sign-in is required.')}))
+ const recipient=typeof d.email==='string'&&/^[\w.+-]+@[\w.-]+$/.test(d.email)?d.email:''
+ it.append(Object.assign(node('a','Draft offer email'),{href:'mailto:'+recipient+'?subject=Je%20METANOIA-offerte&body='+encodeURIComponent('Je offerte staat klaar. Log in om deze te bekijken en je keuze door te geven. '+url)}))
+ }
  it.append(btn('Update',()=>dialog('Request status',()=>{
- field('Status',r.status,[...new Set([r.status,'received','quoted','accepted','in_progress','completed','cancelled'])])
+ field('Status',r.status,[r.status,...({received:['cancelled'],quoted:['accepted','cancelled'],accepted:['in_progress','completed'],in_progress:['completed']}[r.status]||[])])
  if(!guest)field('Deadline',r.deadline,null,'date')
  },async data=>{
  if(!guest&&data.Status==='quoted'&&r.status!=='quoted')throw Error('Publish an approved quote first.')
@@ -378,11 +409,12 @@ async function radar(v){
  const sources=await db('hq_trend_feeds?select=source,feed,fetched_at')
  const dates=sources.map(row=>row.fetched_at).filter(Boolean).sort()
  const videos=sources.flatMap(row=>entries(row.feed||'',row.source)).sort((a,b)=>b.date.localeCompare(a.date))
- const result={videos,partial:dates.length!==2,updated:dates[0]||null}
+ const result={videos,partial:dates.length!==2,updated:dates.at(-1)||null,stale:sources.filter(row=>!row.fetched_at||Date.now()-Date.parse(row.fetched_at)>26*3600000).map(row=>row.source)}
  if(run!==epoch)return
  feed={day:today(),...result}
  }
  if(feed.updated)box.append(node('p','Last successful sync · '+new Date(feed.updated).toLocaleString('en-GB',{timeZone:'Europe/Amsterdam'})+' Amsterdam','muted'))
+ if(feed.stale.length)box.append(node('p','Showing the last available videos from '+feed.stale.join(', ')+'.','muted'))
  if(feed.partial)box.append(node('p','Some feeds are unavailable.'))
  for(const video of feed.videos){
  const it=line(video.source,video.date)
@@ -391,6 +423,41 @@ async function radar(v){
  }
  if(!feed.videos.length)throw Error()
  }catch{feed=null;box.append(node('p','No videos loaded. Try again later.'))}
+}
+const deskHelp={
+ 'Overview':'Bekijk eerst open aanvragen, deadlines en voorraadmeldingen. Via een kaart open je de bijbehorende werkplek.',
+ 'OMO Control Room':'Omo verzamelt open acties. Prijzen en btw vul je zelf in. Een offerte verschijnt voor de klant nadat je haar goedkeurt en publiceert.',
+ 'Mission Control':'Plan taken, projecten en deadlines. Gebruik de zoekbalk om op klant of project te filteren.',
+ 'METANOIA Academy':'Bewaar een les of procedure met bronlink en houd je voortgang bij.',
+ 'Innovation Playground':'Bewaar een concept met doelgroep, bron en testresultaten. Werk een goedgekeurd idee uit in een campagne.',
+ 'METANOIA Global':'Leg per markt de regio, taal en valuta vast. Koppel commerciële kansen aan een markt.',
+ 'Founder’s Office':'Leg je besluiten en persoonlijke aantekeningen vast. Beide bevestigde HQ-accounts delen deze werkruimte.',
+ 'Website Control Center':'Open een aanvraag, vul prijs en btw in en keur de offerte goed. Na publicatie kun je de klantlink kopiëren. Een gast krijgt de offerte via jouw eigen bericht.',
+ 'Trend Radar':'Open de bronvideo en bewaar een idee. Met Plan remix maak je er een METANOIA-campagne van.',
+ 'Calendar':'De agenda groepeert items op de datum die je bij Due date invult.'
+}
+function playbook(v,sys){
+ const c=card()
+ if(sys===1){
+ c.append(node('h3','Production schedule'))
+ const projects=rows.filter(r=>r.kind==='Project'&&r.status!=='Delivered')
+ for(const r of projects)c.append(row(r))
+ if(!projects.length)c.append(node('p','Accepted orders appear here.','muted'))
+ }else if(sys===2){
+ c.append(node('h3','Studio lessons'))
+ const lessons=[
+ ['From brief to approved quote','Open Website Control Center, review the brief and confirm the deliverables. Set price and VAT, approve the draft, then publish.'],
+ ['Choose order packaging','Use Operations → Packaging guide. Check product size, delivery method and presentation. Record the choice in a shipment.'],
+ ['Build a campaign from a video','Open Trend Radar, watch the source and save your idea. Add a hook and a METANOIA remix, then choose Plan remix.']]
+ for(const [title,notes] of lessons){const lesson=line(title,notes);const saved=rows.find(r=>r.kind==='Lesson'&&r.title===title)
+ lesson.append(btn(saved?'Open lesson':'Start lesson',()=>editor('Lesson',saved||{title,notes,status:'Learning'})));c.append(lesson)}
+ }else if(sys===3){
+ c.append(node('h3','Creative experiments'))
+ for(const r of rows.filter(r=>r.kind==='Concept'&&r.status==='Approved')){
+ const idea=line(r.title,r.fields.Audience||'');idea.append(btn('Plan campaign',()=>editor('Campaign',{title:r.title,notes:r.notes,fields:{Presenter:'Omo'}})));c.append(idea)}
+ if(c.childElementCount===1)c.append(node('p','Approve a concept to turn it into a campaign.','muted'))
+ }else return
+ v.append(c)
 }
 function draw(){
  const nav=$('nav'),v=$('view')
@@ -402,15 +469,21 @@ function draw(){
  const b=btn(item,()=>go(item),'');b.setAttribute('aria-current',String(item===page));nav.append(b)
  }
  }
+ const help=node('details');help.append(node('summary','Uitleg in het Nederlands'),node('p',deskHelp[page]||'Maak een item aan met de knoppen hieronder. Via Edit wijzig je de gegevens. Sla je wijzigingen op met Save.'));v.append(help)
  if(page===systems[6])return manager?website(v):v.append(node('p','Sign in with the studio admin account to manage the customer website.','notice'))
  const dept=departments.indexOf(page),sys=systems.indexOf(page)
  const actions=bar()
  const types=dept>=0?Object.keys(definitions).filter(k=>definitions[k][0]===dept||k==='Task'):page==='Trend Radar'?['Trend']:sys>1?special[sys]:['Task','Project','Client','Quote']
  for(const k of types)actions.append(btn('+ '+k,()=>editor(k),k===types[0]?'primary':'secondary'))
- v.append(actions)
+ v.append(actions);playbook(v,sys)
  if(page==='Overview'||sys===0||page===departments[4])dashboard(v)
  if(sys===0||page==='Overview'||dept===5)pipeline(v)
  if(dept===1)clipStudio(v)
+ if(dept===5){
+ const guide=node('details','','card');guide.append(node('summary','Packaging guide'))
+ for(const [name,use] of Object.entries(packaging))guide.append(line(name,use))
+ v.append(guide)
+ }
  if(page==='Trend Radar')radar(v)
  const c=card(),listBox=node('div'),query=node('input')
  query.type='search';query.placeholder='Search this view';query.value=search
