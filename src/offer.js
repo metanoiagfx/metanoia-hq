@@ -1,4 +1,4 @@
-export function customerOffer(originDB, key) {
+export const customerOffer = String.raw`async function customerOffer(originDB, key) {
   const form = document.querySelector('form')
   const view = document.querySelector('section')
   const message = document.querySelector('[role=status]')
@@ -77,5 +77,5 @@ export function customerOffer(originDB, key) {
     finally { submit.disabled = false }
   }
   window.addEventListener('pagehide',clearSession)
-}
+}`
 export const offerPage = `<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Je offerte · METANOIA</title><style>*{box-sizing:border-box}body{margin:0;background:#f7f3ed;color:#341e29;font:16px/1.5 system-ui}main{max-width:38rem;margin:10vh auto;padding:2rem;background:#fffdf9;border-top:5px solid #772c46}h1,h2{font-family:Georgia,serif}label,input{display:block;width:100%;margin-bottom:.75rem}input,button{padding:.75rem;font:inherit;border:1px solid #ab939a;border-radius:6px}button{background:#62283e;color:white;cursor:pointer;margin:0 .4rem .5rem 0}section p{white-space:pre-wrap;overflow-wrap:anywhere}</style><main><small>METANOIA. / KLANTENPORTAAL</small><h1>Je offerte</h1><form><label>E-mailadres<input type="email" name="email" autocomplete="username" required></label><label>Wachtwoord<input type="password" name="password" autocomplete="current-password" required></label><button>Inloggen</button></form><section></section><p role="status"></p></main><script src="/offer.js" defer></script></html>`
